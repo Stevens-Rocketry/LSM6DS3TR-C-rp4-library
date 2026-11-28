@@ -22,7 +22,7 @@
 #define TIMESTAMP_CLOCK	"monotonic"
 #define BUFFER_LENGTH	"256"			/* samples */
 #define WATERMARK	"4"			/* samples per wakeup */
-#define WARMUP_SAMPLES	10			/* ~100 ms dropped after start */
+#define WARMUP_SAMPLES	4			/* 38 ms at 104 Hz, Ton = 35 ms */
 #define ACCEL_SCALE	"0.001196411"		/* +-4 g, m/s^2 per LSB */
 #define GYRO_SCALE	"0.000152716"		/* +-250 dps, rad/s per LSB */
 
