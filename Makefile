@@ -3,7 +3,7 @@
 LIB=		libimu
 SOVER=		1
 OBJS=		imu.o
-EXAMPLE=	imu_example
+EXAMPLE=	example
 EXOBJS=		example.o
 CFLAGS+=	-Wall -Werror -Wextra -Wformat=2 -Wjump-misses-init -Wlogical-op -Wpedantic -Wshadow -g -fPIC
 LDLIBS=
