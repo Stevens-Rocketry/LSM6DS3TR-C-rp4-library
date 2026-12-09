@@ -8,6 +8,7 @@
 #define IMU_H
 
 #include <stdint.h>
+#include "median.h"
 
 enum imu_sensor {
   IMU_ACCEL,
@@ -47,5 +48,11 @@ int		 imu_read_fresh(struct imu *imu, struct imu_sample *out, int max,
 
 /* File descriptor of one sensor */
 int		 imu_fd(const struct imu *imu, enum imu_sensor sensor);
+
+/*
+ * Per-axis median of in[0..n-1] (1 <= n <= 64, all from one sensor) into
+ * *out, with the newest timestamp. Returns 0, or -1 with errno = EINVAL.
+ */
+extern int imu_median(const struct imu_sample *in, int n, struct imu_sample *out);
 
 #endif /* IMU_H */

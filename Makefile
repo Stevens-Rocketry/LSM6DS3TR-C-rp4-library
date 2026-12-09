@@ -2,7 +2,7 @@
 
 LIB=		libimu
 SOVER=		2
-OBJS=		imu.o
+OBJS=		imu.o median.o
 EXAMPLE=	example
 EXOBJS=		example.o
 CFLAGS+=	-Wall -Werror -Wextra -Wformat=2 -Wjump-misses-init -Wlogical-op -Wpedantic -Wshadow -g -fPIC
