@@ -38,6 +38,13 @@ void		 imu_close(struct imu *imu);
 int		 imu_read(struct imu *imu, struct imu_sample *out, int max,
                     int timeout_ms, enum imu_sensor sensor);
 
+/*
+ * Like imu_read but only reads samples produced after the call.
+ * Returns the number of samples (0 if none), or -1 with errno set.
+ */
+int		 imu_read_fresh(struct imu *imu, struct imu_sample *out, int max,
+                    int timeout_ms, enum imu_sensor sensor);
+
 /* File descriptor of one sensor */
 int		 imu_fd(const struct imu *imu, enum imu_sensor sensor);
 
