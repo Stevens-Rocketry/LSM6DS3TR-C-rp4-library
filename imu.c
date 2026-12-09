@@ -255,53 +255,56 @@ imu_close(struct imu *imu)
 }
 
 int
-imu_read(struct imu *imu, struct imu_sample *out, int max, int timeout_ms)
+imu_read(struct imu *imu, struct imu_sample *out, int max, int timeout_ms, enum imu_sensor sensor)
 {
-	struct pollfd	 pfd[2];
+	struct pollfd	 pfd;
 	struct record	 rec[64];
 	struct sensor	*s;
-	ssize_t		 n;
-	int		 i, j, want, count = 0;
+	ssize_t		n;
+	int			want, count = 0;
 
-	for (i = 0; i < 2; i++) {
-		pfd[i].fd = imu->s[i].fd;
-		pfd[i].events = POLLIN;
+	if (sensor != IMU_ACCEL && sensor != IMU_GYRO) {
+		errno = EINVAL;
+		return -1;
 	}
-	if ((n = poll(pfd, 2, timeout_ms)) <= 0)
+
+	pfd.fd = imu->s[sensor].fd;
+	pfd.events = POLLIN;
+
+	if ((n = poll(&pfd, 1, timeout_ms)) <= 0)
 		return n;			/* 0 = timeout, -1 = error */
 
-	for (i = 0; i < 2; i++) {
-		if (pfd[i].revents & (POLLERR | POLLHUP | POLLNVAL)) {
-			errno = EIO;
+	if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+		errno = EIO;
+		return -1;
+	}
+
+	s = &imu->s[sensor];
+
+	while (pfd.revents & POLLIN && count < max) {
+		want = max - count;
+		if (want > 64)
+			want = 64;
+		n = read(s->fd, rec, want * sizeof(rec[0]));
+		if (n < 0 && errno == EAGAIN)
+			break;
+		if (n < 0)
 			return -1;
-		}
-		s = &imu->s[i];
 
-		while (pfd[i].revents & POLLIN && count < max) {
-			want = max - count;
-			if (want > 64)
-				want = 64;
-			n = read(s->fd, rec, want * sizeof(rec[0]));
-			if (n < 0 && errno == EAGAIN)
-				break;
-			if (n < 0)
-				return -1;
-
-			for (j = 0; j < n / (ssize_t)sizeof(rec[0]); j++) {
-				if (s->skip > 0) {
-					s->skip--;
-					continue;
-				}
-				out[count].sensor = i;
-				out[count].x = rec[j].xyz[0] * s->scale;
-				out[count].y = rec[j].xyz[1] * s->scale;
-				out[count].z = rec[j].xyz[2] * s->scale;
-				out[count].timestamp_ns = rec[j].timestamp;
-				count++;
+		for (int j = 0; j < n / (ssize_t)sizeof(rec[0]); j++) {
+			if (s->skip > 0) {
+				s->skip--;
+				continue;
 			}
-			if (n < (ssize_t)(want * sizeof(rec[0])))
-				break;		/* buffer drained */
+			out[count].sensor = sensor;
+			out[count].x = rec[j].xyz[0] * s->scale;
+			out[count].y = rec[j].xyz[1] * s->scale;
+			out[count].z = rec[j].xyz[2] * s->scale;
+			out[count].timestamp_ns = rec[j].timestamp;
+			count++;
 		}
+		if (n < (ssize_t)(want * sizeof(rec[0])))
+			break;		/* buffer drained */
 	}
 	return count;
 }
