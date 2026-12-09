@@ -9,6 +9,8 @@
 
 #include <stdint.h>
 
+#define SAMPLE_MAX	64
+
 enum imu_sensor {
   IMU_ACCEL,
   IMU_GYRO,

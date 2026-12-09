@@ -278,7 +278,7 @@ int
 imu_read(struct imu *imu, struct imu_sample *out, int max, int timeout_ms, enum imu_sensor sensor)
 {
 	struct pollfd	 pfd;
-	struct record	 rec[64];
+	struct record	 rec[SAMPLE_MAX];
 	struct sensor	*s;
 	ssize_t		n;
 	int			want, count = 0;
@@ -303,8 +303,8 @@ imu_read(struct imu *imu, struct imu_sample *out, int max, int timeout_ms, enum 
 
 	while (pfd.revents & POLLIN && count < max) {
 		want = max - count;
-		if (want > 64)
-			want = 64;
+		if (want > SAMPLE_MAX)
+			want = SAMPLE_MAX;
 		n = read(s->fd, rec, want * sizeof(rec[0]));
 		if (n < 0 && errno == EAGAIN)
 			break;
@@ -324,7 +324,7 @@ imu_read(struct imu *imu, struct imu_sample *out, int max, int timeout_ms, enum 
 int
 imu_read_fresh(struct imu *imu, struct imu_sample *out, int max, int timeout_ms, enum imu_sensor sensor) {
 	struct pollfd	 pfd;
-	struct record	 rec[64];
+	struct record	 rec[SAMPLE_MAX];
 	struct sensor	*s;
 	ssize_t		n;
 	int			count = 0;
@@ -348,7 +348,7 @@ imu_read_fresh(struct imu *imu, struct imu_sample *out, int max, int timeout_ms,
 	s = &imu->s[sensor];
 
 	while (pfd.revents & POLLIN) {
-		n = read(s->fd, rec, 64 * sizeof(rec[0]));
+		n = read(s->fd, rec, SAMPLE_MAX * sizeof(rec[0]));
 		if (n < 0 && errno == EAGAIN)
 			break;
 		if (n < 0)
@@ -358,7 +358,7 @@ imu_read_fresh(struct imu *imu, struct imu_sample *out, int max, int timeout_ms,
 			count += convert_record(s, sensor, &rec[j], &out[count % max]);
 		}
 
-		if (n < (ssize_t)(64 * sizeof(rec[0])))
+		if (n < (ssize_t)(SAMPLE_MAX * sizeof(rec[0])))
 			break;		/* buffer drained */
 	}
 	return count > max ? max : count;
