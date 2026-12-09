@@ -15,14 +15,14 @@ C library (`libimu`) for reading the payload's LSM6DS3TR-C accelerometer and gyr
 make
 ```
 
-This builds `libimu.a`, `libimu.so.1` (with a `libimu.so` symlink) and the `example` program.
+This builds `libimu.a`, `libimu.so.2` (with a `libimu.so` symlink) and the `example` program.
 
 ## Install
 
 ```sh
 sudo install -m 0644 imu.h /usr/include/
-sudo install -m 0755 libimu.so.1 /usr/lib/
-sudo ln -sf libimu.so.1 /usr/lib/libimu.so
+sudo install -m 0755 libimu.so.2 /usr/lib/
+sudo ln -sf libimu.so.2 /usr/lib/libimu.so
 ```
 
 ## Usage
@@ -38,8 +38,8 @@ int			 n;
 if ((imu = imu_open(5000)) == NULL)
 	err(1, "imu_open");
 
-n = imu_read(imu, s, 64, 1000);
-/* s[0..n-1]: sensor, x, y, z, timestamp_ns */
+n = imu_read(imu, s, 64, 1000, IMU_ACCEL);
+/* s[0..n-1]: accel samples, x, y, z, timestamp_ns */
 
 imu_close(imu);
 ```
@@ -49,7 +49,7 @@ Link with `-limu`.
 | Function | Does |
 |---|---|
 | `imu_open(timeout_ms)` | Waits for the IMU (`-1` forever, `0` try once), configures it and starts both sensors |
-| `imu_read(imu, out, max, timeout_ms)` | Waits for data and copies up to `max` samples into `out`. Returns the count, `0` if none |
+| `imu_read(imu, out, max, timeout_ms, sensor)` | Waits for data from one sensor (`IMU_ACCEL` or `IMU_GYRO`) and copies up to `max` of its samples into `out`. Returns the count, `0` if none |
 | `imu_fd(imu, sensor)` | File descriptor of one sensor, for your own `poll()` loop |
 | `imu_close(imu)` | Stops the sensors and releases the IMU |
 
@@ -61,6 +61,8 @@ On failure, `imu_open` returns `NULL` and `imu_read` returns `-1`, with `errno` 
 | `ENODEV` | IIO devices not found: driver not loaded or overlay not applied |
 | `EPROTO` | The driver's buffer layout doesn't match the library |
 | `EACCES` | Not running as root |
+| `EINVAL` | `sensor` is not `IMU_ACCEL` or `IMU_GYRO` |
+| `EIO` | Error or hang-up on the sensor's device |
 
 ## Test
 
@@ -98,7 +100,8 @@ Every user gets the same settings. They are constants at the top of `imu.c`.
 
 - Accel values are in m/s², gyro values in rad/s.
 - The first 4 samples of each sensor after `imu_open` are dropped, covering the sensor's 35 ms turn-on time.
-- Samples come out oldest first. Within one `imu_read` call they are grouped by sensor, not interleaved in time order; use `sensor` and `timestamp_ns` to match them up.
+- Samples come out oldest first. Each `imu_read` call returns samples from one sensor only; read each sensor separately and use `timestamp_ns` to match them up.
+- `imu_read` can return `0` both on a timeout and when every record read was still in the dropped turn-on window. Retry on `0`.
 - At `imu_open`, the channel indexes and types in sysfs are checked against the fixed 16-byte record. A mismatch fails with `EPROTO`.
 
 ## Layout
