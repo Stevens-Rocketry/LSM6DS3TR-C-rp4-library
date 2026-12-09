@@ -1,7 +1,7 @@
 # By George K Oliynyk @ 2026
 
 LIB=		libimu
-SOVER=		1
+SOVER=		2
 OBJS=		imu.o
 EXAMPLE=	example
 EXOBJS=		example.o
