@@ -46,10 +46,23 @@ imu_close(imu);
 
 Link with `-limu`.
 
+For one fresh, de-noised reading:
+
+```c
+struct imu_sample	win[8], med;
+
+if ((n = imu_read_fresh(imu, win, 8, 100, IMU_ACCEL)) > 0 &&
+    imu_median(win, n, &med) == 0) {
+	/* med.x, med.y, med.z */
+}
+```
+
 | Function | Does |
 |---|---|
 | `imu_open(timeout_ms)` | Waits for the IMU (`-1` forever, `0` try once), configures it and starts both sensors |
 | `imu_read(imu, out, max, timeout_ms, sensor)` | Waits for data from one sensor (`IMU_ACCEL` or `IMU_GYRO`) and copies up to `max` of its samples into `out`. Returns the count, `0` if none |
+| `imu_read_fresh(imu, out, max, timeout_ms, sensor)` | Waits for data from one sensor, drains its buffer and keeps the newest `max` samples in `out` (a ring: once wrapped, not in time order). Returns how many slots hold samples (at most `max`), `0` if none |
+| `imu_median(in, n, out)` | Per-axis median of `n` samples (1 to `SAMPLE_MAX`, one sensor) into one sample with the newest timestamp. Returns `0`, or `-1` with `errno` set to `EINVAL`. Reads no hardware |
 | `imu_fd(imu, sensor)` | File descriptor of one sensor, for your own `poll()` loop |
 | `imu_close(imu)` | Stops the sensors and releases the IMU |
 
@@ -61,7 +74,7 @@ On failure, `imu_open` returns `NULL` and `imu_read` returns `-1`, with `errno` 
 | `ENODEV` | IIO devices not found: driver not loaded or overlay not applied |
 | `EPROTO` | The driver's buffer layout doesn't match the library |
 | `EACCES` | Not running as root |
-| `EINVAL` | `sensor` is not `IMU_ACCEL` or `IMU_GYRO` |
+| `EINVAL` | `sensor` is not `IMU_ACCEL` or `IMU_GYRO`; `max` below 1 (`imu_read_fresh`); `n` out of range or mixed sensors (`imu_median`) |
 | `EIO` | Error or hang-up on the sensor's device |
 
 ## Test
@@ -110,4 +123,5 @@ Every user gets the same settings. They are constants at the top of `imu.c`.
 |---|---|
 | Public API | `imu.h` |
 | Implementation and fixed configuration | `imu.c` |
+| Median helper | `median.c` |
 | Example program | `example.c` |

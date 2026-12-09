@@ -322,7 +322,8 @@ imu_read(struct imu *imu, struct imu_sample *out, int max, int timeout_ms, enum 
 }
 
 int
-imu_read_fresh(struct imu *imu, struct imu_sample *out, int max, int timeout_ms, enum imu_sensor sensor) {
+imu_read_fresh(struct imu *imu, struct imu_sample *out, int max, int timeout_ms, enum imu_sensor sensor)
+{
 	struct pollfd	 pfd;
 	struct record	 rec[SAMPLE_MAX];
 	struct sensor	*s;
