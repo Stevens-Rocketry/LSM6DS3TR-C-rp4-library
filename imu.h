@@ -8,7 +8,6 @@
 #define IMU_H
 
 #include <stdint.h>
-#include "median.h"
 
 enum imu_sensor {
   IMU_ACCEL,
