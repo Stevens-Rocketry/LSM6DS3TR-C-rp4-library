@@ -5,8 +5,6 @@
 #ifndef MEDIAN_H
 #define MEDIAN_H
 
-#define MEDIAN_MAX	64
-
 struct imu_sample;
 
 /*

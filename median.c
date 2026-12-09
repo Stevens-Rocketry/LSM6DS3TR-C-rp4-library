@@ -31,11 +31,11 @@ median_of(double *v, int n)
 int
 imu_median(const struct imu_sample *in, int n, struct imu_sample *out)
 {
-    double	x[MEDIAN_MAX], y[MEDIAN_MAX], z[MEDIAN_MAX];
+    double	x[SAMPLE_MAX], y[SAMPLE_MAX], z[SAMPLE_MAX];
     int64_t	newest;
     int	i;
 
-    if (n <= 0 || n > MEDIAN_MAX) {
+    if (n <= 0 || n > SAMPLE_MAX) {
         errno = EINVAL;
         return -1;
     }
