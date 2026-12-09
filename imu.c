@@ -213,6 +213,26 @@ take_lock(int fd, int timeout_ms)
 	return 0;
 }
 
+/*
+ * Convert one raw record into out, unless it is still in the warm-up
+ * window. Returns 1 if out was filled, 0 if the record was dropped.
+ */
+static int
+convert_record(struct sensor *s, enum imu_sensor sensor,
+	const struct record *rec, struct imu_sample *out)
+{
+	if (s->skip > 0) {
+		s->skip--;
+		return 0;
+	}
+	out->sensor = sensor;
+	out->x = rec->xyz[0] * s->scale;
+	out->y = rec->xyz[1] * s->scale;
+	out->z = rec->xyz[2] * s->scale;
+	out->timestamp_ns = rec->timestamp;
+	return 1;
+}
+
 /* ---------- public ---------- */
 
 struct imu *
@@ -292,21 +312,56 @@ imu_read(struct imu *imu, struct imu_sample *out, int max, int timeout_ms, enum 
 			return -1;
 
 		for (int j = 0; j < n / (ssize_t)sizeof(rec[0]); j++) {
-			if (s->skip > 0) {
-				s->skip--;
-				continue;
-			}
-			out[count].sensor = sensor;
-			out[count].x = rec[j].xyz[0] * s->scale;
-			out[count].y = rec[j].xyz[1] * s->scale;
-			out[count].z = rec[j].xyz[2] * s->scale;
-			out[count].timestamp_ns = rec[j].timestamp;
-			count++;
+			count += convert_record(s, sensor, &rec[j], &out[count]);
 		}
+
 		if (n < (ssize_t)(want * sizeof(rec[0])))
 			break;		/* buffer drained */
 	}
 	return count;
+}
+
+int
+imu_read_fresh(struct imu *imu, struct imu_sample *out, int max, int timeout_ms, enum imu_sensor sensor) {
+	struct pollfd	 pfd;
+	struct record	 rec[64];
+	struct sensor	*s;
+	ssize_t		n;
+	int			count = 0;
+
+	if ((sensor != IMU_ACCEL && sensor != IMU_GYRO) || max <= 0) {
+		errno = EINVAL;
+		return -1;
+	}
+
+	pfd.fd = imu->s[sensor].fd;
+	pfd.events = POLLIN;
+
+	if ((n = poll(&pfd, 1, timeout_ms)) <= 0)
+		return n;			/* 0 = timeout, -1 = error */
+
+	if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+		errno = EIO;
+		return -1;
+	}
+
+	s = &imu->s[sensor];
+
+	while (pfd.revents & POLLIN) {
+		n = read(s->fd, rec, 64 * sizeof(rec[0]));
+		if (n < 0 && errno == EAGAIN)
+			break;
+		if (n < 0)
+			return -1;
+
+		for (int j = 0; j < n / (ssize_t)sizeof(rec[0]); j++) {
+			count += convert_record(s, sensor, &rec[j], &out[count % max]);
+		}
+
+		if (n < (ssize_t)(64 * sizeof(rec[0])))
+			break;		/* buffer drained */
+	}
+	return count > max ? max : count;
 }
 
 int
