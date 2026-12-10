@@ -23,6 +23,7 @@
 #define BUFFER_LENGTH	"256"			/* samples */
 #define WATERMARK	"4"			/* samples per wakeup */
 #define WARMUP_SAMPLES	4			/* 38 ms at 104 Hz, Ton = 35 ms */
+#define WARMUP_TIMEOUT_MS	500		/* ms before warmup times out */
 #define ACCEL_SCALE	"0.001196411"		/* +-4 g, m/s^2 per LSB */
 #define GYRO_SCALE	"0.000152716"		/* +-250 dps, rad/s per LSB */
 
@@ -42,7 +43,6 @@ struct sensor {
 	int	dev;		/* N in iio:deviceN */
 	int	fd;		/* /dev/iio:deviceN */
 	double	scale;		/* raw -> SI units */
-	int	skip;		/* warm-up samples left to drop */
 };
 
 struct imu {
@@ -152,13 +152,51 @@ mismatch:
 	return -1;
 }
 
+/* Read and drop the first WARMUP_SAMPLES records after enabling. */
+static int
+discard_warmup(struct sensor *s)
+{
+	struct pollfd	 pfd;
+	struct record	 rec[WARMUP_SAMPLES];
+	ssize_t		 n;
+	int		 r, done = 0;
+
+	pfd.fd = s->fd;
+	pfd.events = POLLIN;
+
+	while (done < WARMUP_SAMPLES) {
+		r = poll(&pfd, 1, WARMUP_TIMEOUT_MS);
+		if (r < 0) {
+			return -1;
+		}
+		if (r == 0) {
+			errno = ETIMEDOUT;
+			return -1;
+		}
+		if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+			errno = EIO;
+			return -1;
+		}
+		n = read(s->fd, rec, (WARMUP_SAMPLES - done) * sizeof(rec[0]));
+		if (n < 0 && errno == EAGAIN) {
+			continue;
+		}
+		if (n < 0) {
+			return -1;
+		}
+		done += n / (ssize_t)sizeof(rec[0]);
+	}
+	return 0;
+}
+
 static int
 start_sensor(struct sensor *s, int id)
 {
 	char	attr[64], buf[32];
 
-	if ((s->dev = find_device(dev_name[id])) < 0)
+	if ((s->dev = find_device(dev_name[id])) < 0) {
 		return -1;
+	}
 
 	/* Settings can only change while the buffer is off. */
 	write_attr(s->dev, "buffer/enable", "0");
@@ -167,20 +205,25 @@ start_sensor(struct sensor *s, int id)
 	if (write_attr(s->dev, "sampling_frequency", SAMPLE_RATE) < 0 ||
 	    write_attr(s->dev, "current_timestamp_clock", TIMESTAMP_CLOCK) < 0 ||
 	    write_attr(s->dev, attr, scale[id]) < 0 ||
-	    check_and_enable(s->dev, chan_type[id]) < 0)
+	    check_and_enable(s->dev, chan_type[id]) < 0) {
 		return -1;
+	    }
 	s->scale = strtod(scale[id], NULL);
 
 	if (write_attr(s->dev, "buffer/length", BUFFER_LENGTH) < 0 ||
 	    write_attr(s->dev, "buffer/watermark", WATERMARK) < 0 ||
-	    write_attr(s->dev, "buffer/enable", "1") < 0)
+	    write_attr(s->dev, "buffer/enable", "1") < 0) {
 		return -1;
+	    }
 
 	snprintf(buf, sizeof(buf), "/dev/iio:device%d", s->dev);
-	if ((s->fd = open(buf, O_RDONLY | O_NONBLOCK | O_CLOEXEC)) < 0)
+	if ((s->fd = open(buf, O_RDONLY | O_NONBLOCK | O_CLOEXEC)) < 0) {
 		return -1;
+	}
 
-	s->skip = WARMUP_SAMPLES;
+	if (discard_warmup(s) < 0) {
+		return -1;
+	}
 	return 0;
 }
 
@@ -213,24 +256,16 @@ take_lock(int fd, int timeout_ms)
 	return 0;
 }
 
-/*
- * Convert one raw record into out, unless it is still in the warm-up
- * window. Returns 1 if out was filled, 0 if the record was dropped.
- */
-static int
-convert_record(struct sensor *s, enum imu_sensor sensor,
+/* Convert one raw record into out. */
+static void
+convert_record(const struct sensor *s, enum imu_sensor sensor,
 	const struct record *rec, struct imu_sample *out)
 {
-	if (s->skip > 0) {
-		s->skip--;
-		return 0;
-	}
 	out->sensor = sensor;
 	out->x = rec->xyz[0] * s->scale;
 	out->y = rec->xyz[1] * s->scale;
 	out->z = rec->xyz[2] * s->scale;
 	out->timestamp_ns = rec->timestamp;
-	return 1;
 }
 
 /* ---------- public ---------- */
@@ -312,7 +347,8 @@ imu_read(struct imu *imu, struct imu_sample *out, int max, int timeout_ms, enum 
 			return -1;
 
 		for (int j = 0; j < n / (ssize_t)sizeof(rec[0]); j++) {
-			count += convert_record(s, sensor, &rec[j], &out[count]);
+			convert_record(s, sensor, &rec[j], &out[count]);
+			count++;
 		}
 
 		if (n < (ssize_t)(want * sizeof(rec[0])))
@@ -356,7 +392,8 @@ imu_read_fresh(struct imu *imu, struct imu_sample *out, int max, int timeout_ms,
 			return -1;
 
 		for (int j = 0; j < n / (ssize_t)sizeof(rec[0]); j++) {
-			count += convert_record(s, sensor, &rec[j], &out[count % max]);
+			convert_record(s, sensor, &rec[j], &out[count % max]);
+			count++;
 		}
 
 		if (n < (ssize_t)(SAMPLE_MAX * sizeof(rec[0])))
